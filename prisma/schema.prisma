@@ -1,0 +1,221 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Person {
+  id            Int      @id @default(autoincrement())
+  name          String
+  orcid         String?  @unique
+  curriculumUrl String?
+  affiliation   String?
+  docOficial    String?  @map("doc_oficial")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  users User?
+
+  /**
+   * O ORCID (Open Researcher and Contributor ID) é um identificador digital único,
+   * gratuito e persistente (16 dígitos) que distingue pesquisadores e acadêmicos internacionalmente.
+   * affiliation: universidade ou faculdade à qual a pessoa está conectada.
+   */
+  personRoles PersonRole[]
+
+  revisaos      Revisao[]
+  membroComites MembroComite[]
+  autoriasLivro AutoriaLivro[]
+
+  @@map("person")
+}
+
+model User {
+  id       Int    @id @default(autoincrement())
+  email    String @unique
+  password String
+  username String @unique
+  status   Int    @default(1) //0 inativo, 1 ativo
+  personId Int    @unique @map("person_id")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  person Person @relation(fields: [personId], references: [id])
+
+  logs                Log[]
+  comentarioCapitulos ComentarioCapitulo[]
+
+  @@map("user")
+}
+
+model Autor {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  orcid     String?
+  curriculo String
+  afiliacao String?
+  status    Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("autor")
+}
+
+model Log {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  userId    Int      @map("user_id")
+  userName  String   @map("user_name")
+  tableName String   @map("table_name")
+  action    String
+  oldValue  String?  @map("old_value") @db.LongText
+  newValue  String?  @map("new_value") @db.LongText
+  ipRede    String?  @map("ip_rede")
+  ipPc      String?  @map("ip_pc")
+  api       String
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("log")
+}
+
+model Role {
+  id          Int          @id @default(autoincrement())
+  code        String       @unique
+  name        String
+  description String?
+  active      Boolean      @default(true)
+  personRoles PersonRole[]
+
+  @@map("role")
+}
+
+model PersonRole {
+  personId Int
+  roleId   Int
+
+  person Person @relation(fields: [personId], references: [id])
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@id([personId, roleId])
+  @@map("person_role")
+}
+
+model Livro {
+  id             Int       @id @default(autoincrement())
+  titulo         String
+  resumo         String?
+  dataPublicacao DateTime? @map("data_publicacao")
+  idioma         String
+  acessoAberto   Boolean   @default(true) @map("acesso_aberto")
+  doi            String?   @unique
+  eIsbn          String    @unique
+  licenca        String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  capitulos    Capitulo[]
+  autoriaLivro AutoriaLivro[]
+  //revisaos      Revisao[]
+  revisaos     Revisao[]
+
+  @@map("livro")
+}
+
+model Capitulo {
+  id             Int       @id @default(autoincrement())
+  livroId        Int
+  titulo         String
+  resumo         String?
+  ordem          Int
+  status         String    @default("RASCUNHO")
+  dataPublicacao DateTime?
+
+  livro               Livro                @relation(fields: [livroId], references: [id])
+  /**
+   * autorias          AutoriaCapitulo[]
+   * arquivos          ArquivoCapitulo[]
+   */
+  arquivoCapitulos    ArquivoCapitulo[]
+  revisaos            Revisao[]
+  comentarioCapitulos ComentarioCapitulo[]
+
+  @@map("capitulo")
+}
+
+model AutoriaLivro {
+  livroId  Int
+  pessoaId Int
+  ordem    Int
+  funcao   String
+
+  livro  Livro  @relation(fields: [livroId], references: [id])
+  pessoa Person @relation(fields: [pessoaId], references: [id])
+
+  @@id([livroId, pessoaId])
+  @@map("autoria_livro")
+}
+
+model ArquivoCapitulo {
+  id         Int    @id @default(autoincrement())
+  capituloId Int
+  formato    String // PDF
+  url        String
+
+  capitulo Capitulo @relation(fields: [capituloId], references: [id])
+}
+
+model Revisao {
+  id          Int       @id @default(autoincrement())
+  capituloId  Int       @map("capitulo_id")
+  revisorId   Int       @map("revidor_id")
+  status      String    @default("PENDENTE")
+  parecer     String?
+  dataRevisao DateTime? @map("data_revisao")
+
+  capitulo Capitulo @relation(fields: [capituloId], references: [id])
+  revisor  Person   @relation(fields: [revisorId], references: [id])
+  livro    Livro?   @relation(fields: [livroId], references: [id])
+  livroId  Int?
+}
+
+model ComiteEditorial {
+  id   Int    @id @default(autoincrement())
+  nome String
+
+  membros MembroComite[]
+}
+
+model MembroComite {
+  comiteId Int
+  pessoaId Int
+
+  comite ComiteEditorial @relation(fields: [comiteId], references: [id])
+  pessoa Person          @relation(fields: [pessoaId], references: [id])
+
+  @@id([comiteId, pessoaId])
+}
+
+model File {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+}
+
+model ComentarioCapitulo {
+  id         Int      @id @default(autoincrement())
+  texto      String
+  userId     Int      @map("user_id")
+  capituloId Int      @map("capitulo_id")
+  createdAt  DateTime @default(now())
+
+  capitulo Capitulo @relation(fields: [capituloId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@map("comentario_capitulo")
+}
